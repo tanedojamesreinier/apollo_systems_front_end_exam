@@ -1,121 +1,182 @@
 <template>
-	<v-container>
-		<h2>
-			<v-icon icon="mdi-vuetify" />
-			Starter Template
-		</h2>
-		<h5>Nuxt 3 / Vuetify / Graphql / Pinia</h5>
-		<h3 class="my-5">
-			Example Pinia
-			<v-chip color="blue">useCounter</v-chip>
-		</h3>
-		<v-card class="mx-auto my-12" max-width="374">
-			<v-card-title class="text-blue">Pinia useCounter()</v-card-title>
-			<v-card-item>
-				<v-card-text>
-					<v-chip>count:</v-chip>
-					{{ store.count }}
-				</v-card-text>
-				<v-card-text>
-					<v-chip>doubleCount:</v-chip>
-					{{ store.doubleCount }}
-				</v-card-text>
-			</v-card-item>
+  <v-container>
+    <v-row>
+		<v-col cols="12" md="6">
+			<v-text-field v-model="searchQuery" label="Search Launches" clearable prepend-inner-icon="mdi-magnify"></v-text-field>
+		</v-col>
 
-			<v-card-actions><v-btn color="blue" @click="store.increment()">Increment</v-btn></v-card-actions>
-		</v-card>
+		<v-col cols="12" md="3">
+			<v-select v-model="yearFilter" :items="availableYears" label="Filter by Year" clearable></v-select>
+		</v-col>
 
-		<h3 class="my-5">
-			Example Vuetify
-			<v-chip color="blue">Card</v-chip>
-		</h3>
-		<v-card class="mx-auto my-12" max-width="374">
-			<template #progress>
-				<v-progress-linear color="deep-purple" height="10" indeterminate />
-			</template>
+		<v-col cols="12" md="3">
+			<v-select v-model="sortOrder" :items="['Asc', 'Desc']" label="Sort by Launch Date"></v-select>
+		</v-col>
+    </v-row>
 
-			<v-img height="250" src="https://cdn.vuetifyjs.com/images/cards/cooking.png" />
+    <div v-if="loading">
+		<v-progress-circular indeterminate color="primary"></v-progress-circular>
+    </div>
 
-			<v-card-title>Cafe Badilico</v-card-title>
+    <div v-else-if="error">
+    	<v-alert type="error">Failed to load launches</v-alert>
+    </div>
 
-			<v-card-text>
-				<v-row align="center" class="mx-0">
-					<ClientOnly>
-						<v-rating :value="4.5" color="amber" dense half-increments readonly size="14" />
-						<div class="grey--text ms-4">4.5 (413)</div>
-					</ClientOnly>
+    <v-row v-else>
+      	<v-col v-for="launch in searchedLaunches" :key="launch.id" cols="12" md="6" lg="4">
+			<v-card class="d-flex flex-column justify-space-between h-100" variant="outlined" max-height="400px">
+			<v-card-title class="d-flex justify-space-between align-center font-weight-bold">
+				{{ launch.mission_name }}
+				<v-btn icon @click="toggleFavorite(launch.rocket?.rocket?.id)">
+					<v-icon :color="isFavorite(launch.rocket?.rocket?.id) ? 'red' : 'grey'">
+						{{ isFavorite(launch.rocket?.rocket?.id) ? 'mdi-star' : 'mdi-star-outline' }}
+					</v-icon>
+				</v-btn>
+			</v-card-title>
+
+			<v-card-text class="overflow-y-auto">
+				<v-row class="mx-0 text-subtitle-1">
+					<v-col>
+						<strong>Date:</strong> {{ formatDate(launch.launch_date_unix) }}
+					</v-col>
 				</v-row>
 
-				<div class="my-4 text-subtitle-1">$ • Italian, Cafe</div>
+				<v-row class="mx-0 text-subtitle-1">
+					<v-col>
+						<strong>Launch Site:</strong>
+						{{ launch.launch_site?.site_name ?? launch.launch_site?.site_name_long ?? 'No Launch Site Data' }}
+					</v-col>
+				</v-row>
 
-				<div>
-					Small plates, salads & sandwiches - an intimate setting with 12 indoor seats plus patio
-					seating.
+				<v-row class="mx-0 text-subtitle-1">
+					<v-col>
+						<strong>Rocket:</strong> {{ launch.rocket?.rocket_name }}
+					</v-col>
+				</v-row>
+
+				<v-divider class="my-2" />
+				
+				<div class="text-subtitle-2 text-truncate">
+					{{ launch.details || 'No details available.' }}
 				</div>
 			</v-card-text>
 
-			<v-divider class="mx-4" />
+				<v-card-actions class="justify-end">
+					<v-btn color="deep-purple lighten-2" @click="openDialog(launch)">
+						View Details
+					</v-btn>
+				</v-card-actions>
+			</v-card>
+		</v-col>
+    </v-row>
 
-			<v-card-title>Tonight's availability</v-card-title>
-
+	<v-dialog v-model="dialog" max-width="800px">
+		<v-card class="h-100" rounded="lg">
+			<v-card-title class="headline">{{ selectedLaunch?.mission_name }}</v-card-title>
 			<v-card-text>
-				<v-chip-group v-model="selection" active-class="deep-purple accent-4 white--text" column>
-					<v-chip>5:30PM</v-chip>
-
-					<v-chip>7:30PM</v-chip>
-
-					<v-chip>8:00PM</v-chip>
-
-					<v-chip>9:00PM</v-chip>
-				</v-chip-group>
+				<v-row>
+					<v-col cols="12">
+						<strong>Date:</strong> {{ formatDate(selectedLaunch?.launch_date_unix) }}
+					</v-col>
+					<v-col cols="12">
+						<strong>Launch Site:</strong>
+						{{ selectedLaunch?.launch_site?.site_name ?? selectedLaunch?.launch_site?.site_name_long ?? 'N/A' }}
+					</v-col>
+					<v-col cols="12">
+						<strong>Rocket:</strong> {{ selectedLaunch?.rocket?.rocket_name }}
+					</v-col>
+					<v-col cols="12">
+						<strong>Details:</strong>
+						<p>{{ selectedLaunch?.details ?? 'No details available.' }}</p>
+					</v-col>
+				</v-row>
 			</v-card-text>
-
-			<v-card-actions>
-				<v-btn color="deep-purple lighten-2">Reserve</v-btn>
-			</v-card-actions>
 		</v-card>
-		<h3 class="my-5">
-			Example Vuetify
-			<v-chip color="blue">SimpleTable</v-chip>
-			<v-chip color="orange">Data from spaceX graphql</v-chip>
-		</h3>
-		<p>There are {{ ships?.length || 0 }} ships.</p>
-		<v-table>
-			<thead>
-				<tr>
-					<th class="text-left">Name</th>
-					<th class="text-left">Active</th>
-				</tr>
-			</thead>
-			<tbody>
-				<tr v-for="ship in ships" :key="ship.name">
-					<td>{{ ship.name }}</td>
-					<td>
-						<v-chip :color="ship.active ? 'green' : 'red'">{{ ship.active }}</v-chip>
-					</td>
-				</tr>
-			</tbody>
-		</v-table>
-	</v-container>
+	</v-dialog>
+
+  </v-container>
 </template>
+
 <script lang="ts" setup>
-const store = useCounter()
-const selection = ref(0)
-const query = gql`
-	query getShips {
-		ships {
-			id
-			name
-			active
+	import { ref, computed } from 'vue'
+	import { useQuery } from '@vue/apollo-composable'
+	import { gql } from 'graphql-tag'
+	import { sortfilterLaunch } from '~/composables/sortfilterLaunch'
+	import { favoriteRockets } from '~/stores/favoriteRockets'
+
+	const LAUNCHES_QUERY = gql`
+		query GetLaunches {
+			launches {
+				id
+				mission_name
+				launch_date_unix
+				launch_site { site_name site_name_long }
+				rocket { rocket_name rocket { id } }
+				details
+			}
 		}
+	`
+
+	const { result, loading, error } = useQuery(LAUNCHES_QUERY)
+
+	const searchQuery = ref('')
+
+	const launches = computed(() => result.value?.launches || [])
+
+	const { yearFilter, sortOrder, filteredLaunches } = sortfilterLaunch(launches)
+
+	const searchedLaunches = computed(() => {
+		const query = searchQuery.value.toLowerCase().trim()
+
+		if (!query) return filteredLaunches.value
+
+		return filteredLaunches.value.filter(launch => {
+			const mission = launch.mission_name?.toLowerCase() || ''
+			const rocket = launch.rocket?.rocket_name?.toLowerCase() || ''
+
+			return (
+				mission.includes(query) ||
+				rocket.includes(query)
+			)
+		})
+	})
+
+	const availableYears = computed(() => {
+		const years = launches.value.map(l => new Date(l.launch_date_unix * 1000).getFullYear())
+		return Array.from(new Set(years)).sort((a, b) => b - a)
+	})
+
+	const store = favoriteRockets()
+
+	function isFavorite(rocketId?: string) {
+		if (!rocketId) return false
+		return store.favorites.includes(rocketId)
 	}
-`
-const { data } = useAsyncQuery<{
-	ships: {
-		id: string
-		name: string
-		active: boolean
-	}[]
-}>(query)
-const ships = computed(() => data.value?.ships ?? [])
+
+	function toggleFavorite(rocketId?: string) {
+		if (!rocketId) return
+		if (store.favorites.includes(rocketId)) store.removeFavorite(rocketId)
+		else store.addFavorite(rocketId)
+	}
+
+	const dialog = ref(false)
+	const selectedLaunch = ref<any>(null)
+
+	function openDialog(launch: any) {
+		selectedLaunch.value = launch
+		dialog.value = true
+	}
+
+	function formatDate(unix?: number) {
+		if (!unix) return ''
+		return new Date(unix * 1000).toLocaleDateString()
+	}
 </script>
+
+<style scoped>
+	.text-truncate {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+</style>
