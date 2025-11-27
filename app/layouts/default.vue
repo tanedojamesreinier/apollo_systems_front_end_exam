@@ -12,7 +12,7 @@
 <script>
   import Header from '~/components/header.vue'
   import Footer from '~/components/footer.vue'
-  import ThemeToggle from '~/components/ThemeToggle.vue'
+  import ThemeToggle from '~/components/themeToggle.vue'
 
   export default {
     name: 'DefaultLayout',
